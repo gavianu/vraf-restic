@@ -1,6 +1,6 @@
 # vraf-restic
 
-Minimal personal backup infrastructure for Windows and Cloudflare R2. This version provisions the bucket only; Restic installation and backup scripts will follow separately.
+Minimal cross-platform backup infrastructure powered by Restic and Cloudflare R2. This version provisions the bucket only; Restic installation and backup scripts will follow separately.
 
 ## Configure deployment
 
