@@ -1,0 +1,47 @@
+name: Deploy R2 bucket
+on:
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: r2-deploy
+  cancel-in-progress: false
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+      R2_BUCKET_NAME: ${{ vars.R2_BUCKET_NAME }}
+      R2_JURISDICTION: ${{ vars.R2_JURISDICTION || 'default' }}
+    steps:
+      - name: Ensure bucket exists
+        shell: bash
+        run: |
+          set -euo pipefail
+          : "${CLOUDFLARE_API_TOKEN:?Missing API token}"
+          [[ "$CLOUDFLARE_ACCOUNT_ID" =~ ^[a-fA-F0-9]{32}$ ]] || { echo "Invalid account ID"; exit 1; }
+          [[ "$R2_BUCKET_NAME" =~ ^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$ ]] || { echo "Invalid bucket name"; exit 1; }
+          case "$R2_JURISDICTION" in default|eu|us|fedramp|fedramp-high) ;; *) echo "Invalid jurisdiction"; exit 1;; esac
+          url="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/r2/buckets"
+          headers=(-H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H "cf-r2-jurisdiction: $R2_JURISDICTION")
+          response=$(mktemp)
+          trap 'rm -f "$response"' EXIT
+          status=$(curl -sS -o "$response" -w '%{http_code}' "${headers[@]}" "$url/$R2_BUCKET_NAME")
+          if [[ "$status" == 200 ]] && jq -e --arg name "$R2_BUCKET_NAME" '.success == true and .result.name == $name' "$response" >/dev/null; then
+            echo "Bucket already exists; no changes made."
+            exit 0
+          fi
+          if [[ "$status" != 404 ]] || ! jq -e '.errors | any(.code == 10006)' "$response" >/dev/null; then
+            echo "Bucket lookup failed (HTTP $status); refusing to create."
+            jq '{errors: [.errors[]? | {code}]}' "$response"
+            exit 1
+          fi
+          payload=$(jq -n --arg name "$R2_BUCKET_NAME" '{name:$name,storageClass:"Standard"}')
+          status=$(curl -sS -o "$response" -w '%{http_code}' "${headers[@]}" -H 'Content-Type: application/json' -X POST --data "$payload" "$url")
+          if [[ "$status" =~ ^2[0-9][0-9]$ ]] && jq -e '.success == true' "$response" >/dev/null; then
+            echo "Bucket created."
+          else
+            echo "Bucket creation failed (HTTP $status)."
+            jq '{errors: [.errors[]? | {code}]}' "$response"
+            exit 1
+          fi
