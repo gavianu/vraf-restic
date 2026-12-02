@@ -1,6 +1,6 @@
 # vraf-restic
 
-Minimal cross-platform backup infrastructure powered by Restic and Cloudflare R2. This version provisions the bucket only; Restic installation and backup scripts will follow separately.
+Minimal cross-platform backup infrastructure powered by Restic and Cloudflare R2. The first client wrapper supports Windows PowerShell.
 
 ## Configure deployment
 
@@ -16,3 +16,20 @@ No AWS account, Terraform, Wrangler or Node.js required. S3 credentials and Rest
 Do not commit real credentials. `.env.example` is documentation only; a local `.env` is ignored by Git.
 
 Cloudflare API: https://developers.cloudflare.com/api/resources/r2/subresources/buckets/
+
+## Local client (Windows PowerShell)
+
+Install Restic with `winget install --id restic.restic --exact`. Ensure `restic.exe` is available on PATH.
+
+Copy `.env.example` to `.env` if you do not already have one. Fill in the Cloudflare account ID, bucket name, jurisdiction, S3 credentials and Restic password. Use unquoted `KEY=value` lines. Keep your existing password for an existing repository. The deployment API token is not needed locally.
+
+The wrapper computes the S3 endpoint and Restic repository from the account ID, jurisdiction and bucket. Any old explicit `S3_ENDPOINT` and `RESTIC_REPOSITORY` entries are ignored. It forwards native arguments and returns the Restic exit code.
+
+```powershell
+.\scripts\restic.ps1 snapshots
+.\scripts\restic.ps1 backup D:\restic-test
+.\scripts\restic.ps1 restore latest --target D:\restic-restore-test
+.\scripts\restic.ps1 check
+```
+
+Run `init` only for a new repository. Keep an offline copy of the encryption password. Scheduling and retention are not configured yet.
